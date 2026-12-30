@@ -1,0 +1,15 @@
+Vylmo 0.5.0 for Apple Silicon | macOS 15 or later
+
+This local build is ad hoc signed. It has no Developer ID signature or
+Apple notarization. It is intended for local testing, not public distribution.
+
+Drag Vylmo into Applications and open it there. No Homebrew installation
+is needed for playback. Select Open With > Vylmo in Finder, drag a file
+onto the player, or press Command-O.
+
+For double-click playback, open Vylmo > Settings (Command-comma), select
+a file type and click Set as Default. Confirm the change in macOS.
+Repeat for each desired file type. To change it back use Finder > Get
+Info > Open with > Change All for a file of that type.
+
+Licenses and the library inventory are in Vylmo.app/Contents/Resources/ThirdParty.

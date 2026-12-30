@@ -1,98 +1,51 @@
-# Local Video Player
+# Vylmo
 
-A lightweight, local, and private video player.
+Vylmo is a native media player for local files. Open a movie, pick a folder of episodes, or play music directly from Finder. The macOS app remembers where you stopped and can continue with the next file in the folder.
 
-## About
-This application allows you to play videos from your local machine with a clean, distraction-free interface.
+![Vylmo for macOS playing the bundled Evening Light demo](docs/vylmo-macos.png)
 
----
+| Platform | Status | Interface | Playback |
+| --- | --- | --- | --- |
+| [macOS 15+](macOS/README.md) · Apple Silicon | 0.5.0 · tested locally | SwiftUI and AppKit | libmpv, VideoToolbox and Metal |
+| [Windows 11](windows/README.md) · x64 and ARM64 | W1 prototype · Windows build and playback pending | C# and WinUI 3 | libmpv with D3D11VA requested |
 
-# How to Run & Install `Local Video Player`
+## macOS
 
-This guide explains how to build, install, and run the **Local Video Player** on Windows, macOS, and Linux.
+- Open local video or audio files with **⌘O**, drag and drop, or Finder’s **Open With** menu.
+- Choose a folder with **⇧⌘O**. Vylmo scans subfolders, sorts episodes by number and stores progress by full path.
+- Switch audio and subtitle tracks, adjust playback speed and compare HDR with SDR output.
+- Press **⌘,** for English or Dutch, appearance, autoplay, resume and default file associations.
 
----
+### Build and run
 
-## 🏗️ 1. Building the Application (For Developers)
-
-To generate the installer files (exe, dmg, AppImage), run the following command in the terminal inside the project folder:
+Install Apple's Command Line Tools and Homebrew first. Run these commands from the repository root on an Apple Silicon Mac. The build uses Swift Package Manager and the standalone Command Line Tools.
 
 ```bash
-# Build for ALL platforms (might require mac/linux host for perfect results)
-npm run build:all
-
-# Build specific platform
-npm run build:win   # Windows
-npm run build:mac   # macOS
-npm run build:linux # Linux
+brew install mpv
+cd macOS
+./scripts/build.sh
+open dist/Vylmo.app
 ```
 
-The output files will be located in the `dist` folder.
+To create a local installer, run `./scripts/package.sh` from `macOS/`. It builds the app and verifies the disk image. Local builds use ad hoc signing. Developer ID signing, notarization and a review of third-party distribution obligations are still pending.
 
----
+See [macOS installation, shortcuts and tests](macOS/README.md) and the [M5 test report](macOS/M5-testverslag.md). The [saved results](docs/verification/) cover earlier development builds. New test runs write to the ignored `macOS/Tests/Results/` directory.
 
-## 🖥️ 2. Running on Windows
+## Windows
 
-### Option A: Installer (Recommended)
-1.  Download the latest installer (`.exe`) from the **[Releases](../../releases)** page.
-2.  Run the installer.
-3.  Follow the installation steps.
-4.  Launch "Local Video Player" from your Start Menu or Desktop.
+The first Windows prototype has a native title bar, a NavigationView sidebar, a file picker, play and pause controls, and a decoder indicator. It opens one video at a time. The macOS library and history features are still pending on Windows.
 
-### Option B: Portable
-1.  Download the portable executable if available from the **[Releases](../../releases)** page.
-2.  Double-click to run.
+On Windows 11 with the .NET 10 SDK and WinUI build tools, run from the repository root in PowerShell.
 
----
-
-## 🍎 3. Running on macOS
-
-### Option A: DMG Installer
-1.  Download the latest `.dmg` file from the **[Releases](../../releases)** page.
-2.  Open the file.
-3.  Drag the app icon into your `Applications` folder.
-4.  Run it from Launchpad or Spotlight.
-
-**Note on Security:** Since this app is not signed with an Apple Developer ID (which costs \$99/year), macOS may show a warning on first launch.
-1.  Try: Right-click the app > **Open** > **Open**.
-2.  If macOS says the app is "damaged", remove quarantine attributes in Terminal:
-    ```bash
-    xattr -dr com.apple.quarantine "/Applications/Local Video Player.app"
-    ```
-
----
-
-## 🐧 4. Running on Linux
-
-### Option A: AppImage (Universal)
-**Supported Distributions:** Ubuntu, Debian, Fedora, Arch Linux, Manjaro, Mint, and most others.
-
-1.  Download the latest `.AppImage` file from the **[Releases](../../releases)** page.
-2.  Right-click the file > **Properties** > **Permissions**.
-3.  Check **"Allow executing file as program"** (or run `chmod +x filename.AppImage` in terminal).
-4.  Double-click to run.
-
-*> **Note for Ubuntu 22.04+ users:** If the app doesn't open, you may need to install FUSE support: `sudo apt install libfuse2`*
-
-### Option B: DEB Installer (Debian/Ubuntu/Mint)
-**Recommended for:** Ubuntu, Linux Mint, Pop!_OS, Debian.
-
-1.  Download the latest `.deb` file from the **[Releases](../../releases)** page.
-2.  Double-click to open in Software Center and click **Install**.
-3.  **Or via terminal:**
-    ```bash
-    sudo dpkg -i Local-Video-Player-1.0.0.deb
-
-### 🗑️ Uninstalling on Linux (Debian/Ubuntu)
-To uninstall the `.deb` version:
-```bash
-sudo apt remove local-video-player
+```powershell
+cd windows
+.\scripts\build.cmd
 ```
 
----
+The batch file works without PowerShell scripts. It selects the host architecture and writes a self-contained build to `windows/dist/win-x64/` or `windows/dist/win-arm64/`. Keep the whole folder together. See the [Windows build guide](windows/README.md) for prerequisites and hardware checks.
 
-## 🐞 Troubleshooting
+## Development
 
-- **White Screen on Launch:** Wait a few seconds, the local server is starting up.
-- **Videos Not Playing:** Ensure your video folder path is correct in the settings (Folder icon).
-- **"Unrecognized Developer":** This is normal for self-built apps. Use the "Right-click > Open" trick on Mac/Windows if blocked.
+The [macOS](.github/workflows/macos.yml) and [Windows](.github/workflows/windows-w1.yml) GitHub Actions workflows run manually. They check the builds without publishing a release. Playback tests require an interactive desktop.
+
+The [original Electron project](legacy/electron/) is preserved for reference and migration. Its former GitHub Actions workflow is archived alongside it. The native apps do not use Electron. On macOS, select the same media folder and choose **Import Watch History…** in the sidebar menu to copy missing positions from the old player. The import leaves the original files unchanged.

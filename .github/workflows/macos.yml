@@ -1,0 +1,17 @@
+name: Vylmo macOS
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libmpv
+        run: brew install mpv
+      - name: Build and verify the app
+        working-directory: macOS
+        run: |
+          ./scripts/build.sh
+          codesign --verify --deep --strict --verbose dist/Vylmo.app
+          plutil -lint dist/Vylmo.app/Contents/Info.plist

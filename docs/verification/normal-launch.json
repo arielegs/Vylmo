@@ -1,0 +1,41 @@
+[
+  {
+    "arguments" : [
+
+    ],
+    "elapsedSeconds" : 0.47028462500020396,
+    "frontmost" : true,
+    "height" : 600,
+    "result" : "PASS",
+    "stillActive" : true,
+    "trial" : 1,
+    "visible" : true,
+    "width" : 1080
+  },
+  {
+    "arguments" : [
+
+    ],
+    "elapsedSeconds" : 0.39915399999881629,
+    "frontmost" : true,
+    "height" : 600,
+    "result" : "PASS",
+    "stillActive" : true,
+    "trial" : 2,
+    "visible" : true,
+    "width" : 1080
+  },
+  {
+    "arguments" : [
+
+    ],
+    "elapsedSeconds" : 0.41408441666499129,
+    "frontmost" : true,
+    "height" : 600,
+    "result" : "PASS",
+    "stillActive" : true,
+    "trial" : 3,
+    "visible" : true,
+    "width" : 1080
+  }
+]
