@@ -1,0 +1,24 @@
+name: Vylmo Windows W1
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish and verify files
+        shell: pwsh
+        run: ./windows/scripts/build.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vylmo-W1-${{ matrix.arch }}
+          path: windows/dist/win-*/
+          if-no-files-found: error

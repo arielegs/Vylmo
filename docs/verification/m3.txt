@@ -1,0 +1,14 @@
+PASS Launch
+PASS Missing folder
+PASS Recursive natural sorting and duplicate names
+PASS Import read-only and path isolation
+PASS Automatic refresh
+PASS Removal
+PASS Fast switching and resume
+PASS Next
+PASS Previous and resume
+PASS Autoplay and reset completed video
+PASS Independent playback
+PASS No wraparound
+PASS Restart paused with saved file, position and folder
+PASS Preferences retained

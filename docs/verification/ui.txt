@@ -1,0 +1,46 @@
+PASS Window opens in front without a click
+PASS Demo with VideoToolbox
+Captured venster.png
+PASS Space pauses playback
+PASS Space resumes playback
+PASS Mouse click in video pauses
+PASS Native play button resumes
+PASS Toggle sidebar
+PASS Restore sidebar
+Captured compact.png
+PASS Resize
+PASS English by default
+PASS Settings via Command-comma
+PASS Dutch interface and saved preference
+PASS Switch back to English
+PASS Mute shortcut
+PASS Speed and volume
+PASS K and J shortcuts
+PASS L shortcut
+PASS Command-O opens native panel
+PASS Cancel keeps current video
+PASS Reject remote URL
+PASS Accept local video
+PASS Play second local file via model
+Captured tweede.png
+PASS Switch SDR to HDR with tracks
+PASS C toggles subtitles
+PASS Restore track choices
+Captured hdr-window.png
+PASS Switch to SDR while paused
+PASS Paused wake preserves position and subtitle
+PASS Switch HDR to SDR demo
+Captured after-hdr.png
+PASS Full screen
+Captured fullscreen-shown.png
+Video frames (221.0, 0.0, 1291.0, 945.0) (221.0, 0.0, 1291.0, 945.0) toolbar Optional(false)
+PASS Full screen hides both bars without resizing video
+Captured fullscreen-idle.png
+PASS Mouse movement restores both bars
+Captured fullscreen-restored.png
+Exit state false false Optional(true) 0
+Captured window-restored.png
+PASS Exit full screen and restore toolbar
+PASS Command-O after full screen
+PASS Cancel keeps current video
+RESULT PASS
