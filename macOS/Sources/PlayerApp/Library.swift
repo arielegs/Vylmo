@@ -142,8 +142,32 @@ final class Library: ObservableObject {
 }
 
 struct LibrarySidebar: View {
-    let player: PlayerModel
+    @ObservedObject var player: PlayerModel
     @ObservedObject var library: Library
+
+    private func mediaRow(_ url: URL, title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .lineLimit(1).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } else {
+                        let alert = NSAlert()
+                        alert.messageText = tr("File unavailable", "Bestand niet beschikbaar")
+                        alert.informativeText = url.path
+                        alert.runModal()
+                    }
+                } label: {
+                    Label(tr("Show in Finder", "Toon in Finder"), systemImage: "folder")
+                }
+            }
+            .help(url.path + " · " + Duration.seconds(library.progress(url)).formatted(.time(pattern: .minuteSecond)))
+            .tag(url)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -171,12 +195,13 @@ struct LibrarySidebar: View {
                     Section(library.root?.lastPathComponent ?? tr("Media","Media")) {
                         if !library.message.isEmpty { Text(library.message).foregroundStyle(.secondary) }
                         if library.neighbor(player.file,0) == nil {
-                            Label(player.file == PlayerModel.demo ? PlayerModel.title(player.file) : player.file.lastPathComponent,systemImage:"play.circle").tag(player.file)
+                            let file = player.file
+                            let title = file == PlayerModel.demo ? PlayerModel.title(file) + " · Demo" : file.lastPathComponent
+                            mediaRow(file, title: title, icon: "play.circle")
                         }
                         ForEach(library.videos,id: \.self) { url in
-                            Label(library.relative(url),systemImage:player.file == url ? "play.circle.fill" : Library.symbol(url))
-                                .lineLimit(1).truncationMode(.middle).tag(url)
-                                .help(url.path + " · " + Duration.seconds(library.progress(url)).formatted(.time(pattern:.minuteSecond)))
+                            mediaRow(url, title: library.relative(url),
+                                     icon: player.file == url ? "play.circle.fill" : Library.symbol(url))
                         }
                     }
                 }

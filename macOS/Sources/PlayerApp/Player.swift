@@ -54,11 +54,22 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var hiddenControls = false
     @Published private(set) var fullscreen = false
 
+    func beginTransition() {
+        guard let core, !paused, !audioOnly, test == nil else { return }
+        surface?.beginTransition(core)
+    }
+
+    func endTransition() {
+        surface?.endTransition()
+    }
+
     func setFullscreen(_ active: Bool, window: NSWindow) {
         fullscreen = active
         window.titleVisibility = active ? .hidden : .visible
         window.titlebarAppearsTransparent = active
         window.toolbar?.isVisible = !active
+        // Let SwiftUI lay out both bars before sizing the final framebuffer.
+        DispatchQueue.main.async { [weak self] in self?.endTransition() }
         activity()
     }
 
@@ -192,6 +203,7 @@ final class PlayerModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         guard let core else { return }
+        endTransition()
         self.core = nil
         surface?.openGLContext?.makeCurrentContext()
         pendingWake?.cancel()
@@ -219,6 +231,7 @@ final class PlayerModel: ObservableObject {
 
     func open(_ url: URL, pausedAtStart: Bool = false) {
         guard let core, url.isFileURL else { return }
+        endTransition()
         pendingWake?.cancel()
         checkpoint()
         ready = false
@@ -353,7 +366,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func render(force: Bool = false) {
-        guard let core, let view = surface, let context = view.openGLContext else { return }
+        guard let core, let view = surface, !view.transitioning, let context = view.openGLContext else { return }
         context.makeCurrentContext()
         guard player_update(core) != 0 || force else { return }
         do {

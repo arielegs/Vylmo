@@ -99,6 +99,48 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    // Keep the live Metal layer in the native full-screen Space animation.
+    private var windowedFrame: NSRect?
+    func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? {
+        windowedFrame = window.frame
+        return [window]
+    }
+    func customWindowsToExitFullScreen(for window: NSWindow) -> [NSWindow]? {
+        windowedFrame == nil ? nil : [window]
+    }
+    func window(_ window: NSWindow, startCustomAnimationToEnterFullScreenWithDuration duration: TimeInterval) {
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        window.styleMask.insert(.fullScreen)
+        animate(window, to: screen.frame, duration: duration)
+    }
+    func window(_ window: NSWindow, startCustomAnimationToExitFullScreenWithDuration duration: TimeInterval) {
+        window.styleMask.remove(.fullScreen)
+        if let frame = windowedFrame { animate(window, to: frame, duration: duration) }
+    }
+    private func animate(_ window: NSWindow, to frame: NSRect, duration: TimeInterval) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            window.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            window.animator().setFrame(frame, display: true)
+        }
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) { player.beginTransition() }
+    func windowWillExitFullScreen(_ notification: Notification) { player.beginTransition() }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        window.styleMask.remove(.fullScreen)
+        if let frame = windowedFrame { window.setFrame(frame,display:true) }
+        player.endTransition()
+    }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        window.styleMask.insert(.fullScreen)
+        if let screen = window.screen { window.setFrame(screen.frame,display:true) }
+        player.endTransition()
+    }
+
     func windowDidEnterFullScreen(_ notification:Notification) {
         if let window { player.setFullscreen(true,window:window) }
     }

@@ -62,6 +62,34 @@ private final class SharedFrame {
         fbo = video_target(Unmanaged.passUnretained(surface).toOpaque(),Int32(w),Int32(h),&glTexture)
         if fbo == 0 { return nil }
     }
+
+    func encode(_ core: OpaquePointer, _ output: CAMetalLayer, _ queue: MTLCommandQueue?,
+                _ pipeline: MTLComputePipelineState, _ headroom: Float) throws -> (MTLCommandBuffer,CAMetalDrawable)? {
+        let w = texture.width, h = texture.height
+        pending?.waitUntilCompleted()
+        guard player_draw(core,fbo,Int32(w),Int32(h)) >= 0 else { throw VideoView.VideoError.render }
+        guard let drawable = output.nextDrawable(), let cmd = queue?.makeCommandBuffer(),
+              let encoder = cmd.makeComputeCommandEncoder() else { return nil }
+        var limit = headroom
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(texture, index: 0)
+        encoder.setTexture(drawable.texture, index: 1)
+        encoder.setBytes(&limit, length: 4, index: 0)
+        encoder.dispatchThreads(.init(width: w, height: h, depth: 1),
+                                threadsPerThreadgroup: .init(width: 16, height: 16, depth: 1))
+        encoder.endEncoding()
+        return (cmd,drawable)
+    }
+
+    func present(_ cmd: MTLCommandBuffer, _ drawable: CAMetalDrawable, view: VideoView) {
+        drawable.addPresentedHandler { [weak view] _ in
+            DispatchQueue.main.async { view?.presented += 1 }
+        }
+        cmd.present(drawable)
+        pending = cmd
+        cmd.commit()
+    }
+
     func releaseGL() {
         pending?.waitUntilCompleted()
         free_target(fbo,glTexture)
@@ -77,7 +105,11 @@ final class VideoView: NSView {
     private var index = 0
     private var started = false
     private var lastSize = CGSize.zero
-    private(set) var presented = 0
+    fileprivate(set) var presented = 0
+    private let transitionQueue = DispatchQueue(label:"Vylmo.fullscreen",qos:.userInteractive)
+    private var transitionTimer: DispatchSourceTimer?
+    var transitioning: Bool { transitionTimer != nil }
+    private var redrawQueued = false
     private(set) var edrLimit: Float = 0
     var screen: NSScreen? { window?.screen }
     var wantsEDR: Bool { output.wantsExtendedDynamicRangeContent }
@@ -138,7 +170,12 @@ final class VideoView: NSView {
     }
 
     func redraw() {
-        DispatchQueue.main.async { PlayerModel.shared.render(force: true) }
+        guard !transitioning, !redrawQueued else { return }
+        redrawQueued = true
+        DispatchQueue.main.async { [weak self] in
+            self?.redrawQueued = false
+            PlayerModel.shared.render(force:true)
+        }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -146,7 +183,45 @@ final class VideoView: NSView {
         redraw()
     }
 
+    // AppKit can block the main queue during a Space change. Hand the GL context
+    // and existing surfaces to one serial queue until the window settles.
+    func beginTransition(_ core: OpaquePointer) {
+        guard !transitioning, let gl = openGLContext, let pipeline, let queue,
+              frames.count == 2 else { return }
+        let buffers = frames, layer = output, limit = edrLimit
+        let timer = DispatchSource.makeTimerSource(queue:transitionQueue)
+        transitionTimer = timer
+        layer.contentsGravity = .resizeAspect
+        NSOpenGLContext.clearCurrentContext()
+        var next = index
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            gl.makeCurrentContext()
+            defer { NSOpenGLContext.clearCurrentContext() }
+            guard player_update(core) != 0 else { return }
+            let frame = buffers[next % buffers.count]
+            next += 1
+            if let (cmd,drawable) = try? frame.encode(core,layer,queue,pipeline,limit) {
+                frame.present(cmd,drawable,view:self)
+            }
+        }
+        timer.schedule(deadline:.now(),repeating:.milliseconds(8),leeway:.milliseconds(1))
+        timer.resume()
+    }
+
+    func endTransition() {
+        guard let timer = transitionTimer else { return }
+        timer.cancel()
+        // No GL access on the main thread until the last worker draw finishes.
+        transitionQueue.sync {}
+        transitionTimer = nil
+        output.contentsGravity = .resize
+        window?.contentView?.layoutSubtreeIfNeeded()
+        redraw()
+    }
+
     func discardFrames() {
+        endTransition()
         openGLContext?.makeCurrentContext()
         frames.forEach { $0.releaseGL() }
         frames = []
@@ -171,26 +246,10 @@ final class VideoView: NSView {
         }
         let frame = frames[index % frames.count]
         index += 1
-        frame.pending?.waitUntilCompleted()
-        guard player_draw(core,frame.fbo,Int32(w),Int32(h)) >= 0 else { throw VideoError.render }
-        guard let drawable = output.nextDrawable(), let cmd = queue?.makeCommandBuffer(),
-              let encoder = cmd.makeComputeCommandEncoder() else { return }
-        var limit: Float = hdr ? (wantsEDR ? max(1,Float(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)) : 1) : 0
-        edrLimit = limit
-        encoder.setComputePipelineState(pipeline)
-        encoder.setTexture(frame.texture, index: 0)
-        encoder.setTexture(drawable.texture, index: 1)
-        encoder.setBytes(&limit, length: 4, index: 0)
-        encoder.dispatchThreads(.init(width: w, height: h, depth: 1),
-                                threadsPerThreadgroup: .init(width: 16, height: 16, depth: 1))
-        encoder.endEncoding()
+        edrLimit = hdr ? (wantsEDR ? max(1,Float(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)) : 1) : 0
+        guard let (cmd,drawable) = try frame.encode(core,output,queue,pipeline,edrLimit) else { return }
         let sample = probe?.measure(cmd, drawable.texture)
-        drawable.addPresentedHandler { [weak self] _ in
-            DispatchQueue.main.async { self?.presented += 1 }
-        }
-        cmd.present(drawable)
-        frame.pending = cmd
-        cmd.commit()
+        frame.present(cmd,drawable,view:self)
         if let sample {
             cmd.waitUntilCompleted()
             probe?.record(sample)
