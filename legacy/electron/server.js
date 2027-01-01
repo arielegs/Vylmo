@@ -61,6 +61,7 @@ const PROGRESS_FILE = path.join(DATA_DIR, 'progress.json');
 const LAST_PLAYED_FILE = path.join(DATA_DIR, 'last_played.json');
 
 const metadataMap = new Map();
+let progressClearedAt = 0;
 
 // Helper functions (same logic as Python)
 function loadConfig() {
@@ -118,6 +119,29 @@ function loadProgress(videoPath) {
         } catch (e) { return 0; }
     }
     return 0;
+}
+
+function clearProgress(videoPath) {
+    let progress = {};
+    if (fs.existsSync(PROGRESS_FILE)) {
+        try {
+            progress = JSON.parse(fs.readFileSync(PROGRESS_FILE, 'utf8'));
+        } catch (e) {}
+    }
+
+    delete progress[videoPath];
+    if (Object.keys(progress).length > 0) {
+        fs.writeFileSync(PROGRESS_FILE, JSON.stringify(progress, null, 4));
+    } else if (fs.existsSync(PROGRESS_FILE)) {
+        fs.rmSync(PROGRESS_FILE, { force: true });
+    }
+
+    if (fs.existsSync(LAST_PLAYED_FILE)) {
+        try {
+            const lastPlayed = JSON.parse(fs.readFileSync(LAST_PLAYED_FILE, 'utf8'));
+            if (lastPlayed.last_played === videoPath) fs.rmSync(LAST_PLAYED_FILE, { force: true });
+        } catch (e) {}
+    }
 }
 
 // Recursive file walker
@@ -288,12 +312,40 @@ expressApp.get('/api/videos', (req, res) => {
 
 // Progress API
 expressApp.post('/api/progress', (req, res) => {
-    const { video_path, timestamp } = req.body;
-    if (video_path !== undefined && timestamp !== undefined) {
+    const { video_path, timestamp, client_updated_at } = req.body;
+    if (typeof video_path === 'string' && video_path.length > 0 && Number.isFinite(timestamp) && timestamp >= 0) {
+        if (Number.isFinite(client_updated_at) && client_updated_at <= progressClearedAt) {
+            return res.json({ "status": "ignored" });
+        }
         saveProgress(video_path, timestamp);
         res.json({ "status": "success" });
     } else {
         res.status(400).json({ "status": "error" });
+    }
+});
+
+expressApp.delete('/api/progress', (req, res) => {
+    try {
+        progressClearedAt = Date.now();
+        if (fs.existsSync(PROGRESS_FILE)) fs.rmSync(PROGRESS_FILE, { force: true });
+        if (fs.existsSync(LAST_PLAYED_FILE)) fs.rmSync(LAST_PLAYED_FILE, { force: true });
+        res.json({ "status": "success" });
+    } catch (error) {
+        console.error('Error clearing watch progress:', error.message);
+        res.status(500).json({ "status": "error" });
+    }
+});
+
+expressApp.delete(/^\/api\/progress\/(.*)/, (req, res) => {
+    const videoPath = decodeURIComponent(req.params[0]);
+    if (!videoPath) return res.status(400).json({ "status": "error" });
+
+    try {
+        clearProgress(videoPath);
+        res.json({ "status": "success" });
+    } catch (error) {
+        console.error('Error clearing video progress:', error.message);
+        res.status(500).json({ "status": "error" });
     }
 });
 
@@ -490,28 +542,24 @@ expressApp.get(/^\/stream\/(.*)/, (req, res) => {
 
     const startTime = req.query.startTime || 0;
     const clientVideoCodec = req.query.vCodec; 
+    const copyVideoRequested = req.query.copyVideo === '1';
     const audioIndex = req.query.audioIndex; // Desired audio stream index (absolute)
     const subtitleIndex = Number.parseInt(req.query.subtitleIndex, 10); // Optional subtitle stream for burn-in
 
     const startStream = (vCodecName) => {
-         let vCodec = 'libx264';
-         // Standardize options for better sync
-         let additionalOptions = [
+         const hasBurnSubtitle = Number.isInteger(subtitleIndex) && subtitleIndex >= 0;
+         const canCopyVideo = copyVideoRequested && !hasBurnSubtitle && ['h264', 'avc1', 'hevc', 'h265'].includes(String(vCodecName).toLowerCase());
+         const vCodec = canCopyVideo ? 'copy' : 'libx264';
+         const additionalOptions = canCopyVideo ? [
+             '-avoid_negative_ts make_zero'
+         ] : [
              '-preset ultrafast',
              '-tune zerolatency',
              '-crf 23',
              '-pix_fmt yuv420p',
              '-g 60', // Force more frequent keyframes for seeking
-             '-sc_threshold 0' 
+             '-sc_threshold 0'
          ];
-         
-         // FORCE RE-ENCODE for now to fix sync issues. 
-         // 'copy' is the main culprit for A/V desync when seeking because 
-         // video snaps to keyframes while audio cuts precisely.
-         // if (vCodecName === 'h264' || vCodecName === 'avc1') {
-         //      vCodec = 'copy';
-         //      additionalOptions = []; 
-         // }
 
          res.contentType('video/mp4');
 
@@ -532,8 +580,6 @@ expressApp.get(/^\/stream\/(.*)/, (req, res) => {
              '-probesize 10M', 
              '-analyzeduration 10M'
          ]);
-
-            const hasBurnSubtitle = Number.isInteger(subtitleIndex) && subtitleIndex >= 0;
 
             // Map video. If subtitle burn-in requested, render subtitle stream onto video.
             if (hasBurnSubtitle) {

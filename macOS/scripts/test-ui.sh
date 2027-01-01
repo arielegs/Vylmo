@@ -15,7 +15,7 @@ sed -i '' '/NSApp.activate(ignoringOtherApps: true)/a\
         Task { @MainActor in await UIProbe.run() }
 ' Sources/PlayerApp/LocalPlayerApp.swift
 plutil -replace CFBundleIdentifier -string "com.arielegs.vylmo.uitest.$(uuidgen)" Resources/Info.plist
-./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
+VYLMO_TEST_DEMO=1 ./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
 export PLAYER_RESULTS="$root/Tests/Results"
 cp Resources/Avondlicht.mp4 "Tweede clip.mp4"
 /usr/bin/python3 - <<'PYTHON' | tee "$PLAYER_RESULTS/ui.txt"

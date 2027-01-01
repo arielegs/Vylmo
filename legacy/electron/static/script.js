@@ -115,6 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const appSettingsBtn = document.getElementById("app-settings-btn");
     const folderClose = document.getElementById("folder-close");
     const settingsClose = document.getElementById("settings-close");
+    const clearProgressBtn = document.getElementById('clear-progress-btn');
     const browseBtn = document.getElementById("browse-btn");
     const dirInput = document.getElementById("video-dir-input");
     const folderSaveBtn = document.getElementById("folder-save-btn");
@@ -154,6 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentSubtitleTrack = -1; // -1 for off
     let currentBurnSubtitleTrack = null; // absolute stream index for burned-in subtitles
     let availableSubtitles = [];
+    const completionThreshold = 0.9;
     const supportedSubtitleCodecs = new Set(['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']);
 
     function isSubtitleWebVttConvertible(track) {
@@ -163,9 +165,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function buildStreamUrl(encodedPath, startTime) {
         let url = `/stream/${encodedPath}?startTime=${startTime}&vCodec=${currentVideoCodec || ''}`;
+        if (canRemuxVideo()) url += '&copyVideo=1';
         if (currentAudioTrack !== null) url += `&audioIndex=${currentAudioTrack}`;
         if (currentBurnSubtitleTrack !== null) url += `&subtitleIndex=${currentBurnSubtitleTrack}`;
         return url;
+    }
+
+    function canRemuxVideo() {
+        const codec = String(currentVideoCodec || '').toLowerCase();
+        if (codec === 'h264' || codec === 'avc1') return true;
+        if (codec === 'hevc' || codec === 'h265') {
+            return videoPlayer.canPlayType('video/mp4; codecs="hvc1"') !== '' ||
+                videoPlayer.canPlayType('video/mp4; codecs="hev1"') !== '';
+        }
+        return false;
     }
     
     let streamOffset = 0;
@@ -173,6 +186,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let controlsTimeout;
     let isDragging = false;
     let videoLoadId = 0; // Unique ID for each video load to prevent race conditions
+    let wakeRecoveryTimer = null;
+    let wasPlayingBeforeBackground = false;
+    let wasFullscreenBeforeBackground = false;
+    let lastVisibilityChange = 0;
+    let progressClearGeneration = 0;
     
     // Folder Polling
     let lastKnownVideos = [];
@@ -335,10 +353,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Watch History Visualization ---
     function loadVideoProgress(videoPath, videoElement) {
         const encodedPath = encodeURIComponent(videoPath);
+        const requestGeneration = progressClearGeneration;
         
         authenticatedFetch(`/api/progress/${encodedPath}`)
             .then(res => res.ok ? res.json() : Promise.resolve({ timestamp: 0 }))
             .then(data => {
+                if (requestGeneration !== progressClearGeneration) return;
                 if (!data || !data.timestamp) return;
 
                 const watched = data.timestamp;
@@ -359,11 +379,12 @@ document.addEventListener('DOMContentLoaded', () => {
         currentVideoIndex = allVideos.indexOf(relPath);
         currentVideoElement = element;
         
-        // Save progress of previous
+        // Save progress of previous, unless it was effectively completed.
         if (currentVideoPath && !videoPlayer.paused) {
             let t = videoPlayer.currentTime;
             if (isTranscoding) t += streamOffset;
-            saveProgress(currentVideoPath, t);
+            if (isVideoComplete(t)) clearVideoProgress(currentVideoPath);
+            else saveProgress(currentVideoPath, t);
         }
         
         // Reset State
@@ -977,6 +998,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Find the video item by path matching
             const items = videoList.querySelectorAll('.video-item');
             if (nextIndex < items.length) {
+                const currentTime = getAbsolutePlaybackTime();
+                if (isVideoComplete(currentTime)) clearVideoProgress(currentVideoPath);
                 playVideo(allVideos[nextIndex], items[nextIndex]);
             }
         }
@@ -1000,6 +1023,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Auto-play next video when current video ends
     videoPlayer.addEventListener('ended', () => {
         if (allVideos.length === 0 || currentVideoIndex < 0) return;
+        clearVideoProgress(currentVideoPath);
         const nextIndex = currentVideoIndex + 1;
         if (nextIndex < allVideos.length) {
             // Find the video item by index
@@ -1047,6 +1071,74 @@ document.addEventListener('DOMContentLoaded', () => {
              setTranscodingMessage('Streaming...');
          }
     });
+
+    function getAbsolutePlaybackTime() {
+        const time = Number(videoPlayer.currentTime);
+        if (!Number.isFinite(time)) return 0;
+        return isTranscoding ? streamOffset + time : time;
+    }
+
+    function repaintVideoSurface() {
+        playerContainer.classList.remove('video-surface-refresh');
+        void playerContainer.offsetWidth;
+        playerContainer.classList.add('video-surface-refresh');
+        requestAnimationFrame(() => playerContainer.classList.remove('video-surface-refresh'));
+    }
+
+    function recoverAfterWake() {
+        if (!currentVideoPath || !wasPlayingBeforeBackground || videoPlayer.ended) return;
+
+        wasPlayingBeforeBackground = false;
+        const resumeTime = getAbsolutePlaybackTime();
+        const wasFullscreen = wasFullscreenBeforeBackground || Boolean(document.fullscreenElement);
+        videoLoadId++;
+        clearTimeout(wakeRecoveryTimer);
+        showLoading('Resuming video...');
+        repaintVideoSurface();
+
+        if (isTranscoding) {
+            videoPlayer.src = buildStreamUrl(encodeURIComponent(currentVideoPath), resumeTime);
+        } else {
+            videoPlayer.addEventListener('loadedmetadata', () => {
+                videoPlayer.currentTime = resumeTime;
+            }, { once: true });
+            videoPlayer.src = `/video/${encodeURIComponent(currentVideoPath)}`;
+        }
+
+        videoPlayer.play().catch(error => {
+            console.warn('Wake resume was not started:', error.message);
+            hideLoading();
+        });
+
+        if (wasFullscreen && !document.fullscreenElement) {
+            playerContainer.requestFullscreen().catch(() => {});
+        }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            lastVisibilityChange = Date.now();
+            wasPlayingBeforeBackground = !videoPlayer.paused && !videoPlayer.ended;
+            wasFullscreenBeforeBackground = Boolean(document.fullscreenElement);
+            return;
+        }
+
+        if (wasPlayingBeforeBackground && Date.now() - lastVisibilityChange > 1000) {
+            wakeRecoveryTimer = setTimeout(recoverAfterWake, 250);
+        } else {
+            repaintVideoSurface();
+        }
+    });
+
+    window.addEventListener('focus', () => {
+        if (wasPlayingBeforeBackground && Date.now() - lastVisibilityChange > 1000) {
+            wakeRecoveryTimer = setTimeout(recoverAfterWake, 250);
+        } else {
+            repaintVideoSurface();
+        }
+    });
+
+    document.addEventListener('fullscreenchange', repaintVideoSurface);
 
     // Mute
     muteBtn.addEventListener('click', () => {
@@ -1252,6 +1344,17 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (commit) {
             if (isTranscoding) {
+                const targetTime = newTime - streamOffset;
+                const buffered = videoPlayer.buffered;
+                const isBuffered = targetTime >= 0 && Array.from({ length: buffered.length }, (_, i) => i)
+                    .some(i => targetTime >= buffered.start(i) && targetTime <= buffered.end(i));
+
+                if (isBuffered) {
+                    videoPlayer.currentTime = targetTime;
+                    videoPlayer.play().catch(e => console.log("Seek play suppressed", e));
+                    return;
+                }
+
                 // Buffer seek
                 streamOffset = newTime;
                 
@@ -1341,7 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         authenticatedFetch('/api/progress', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ video_path: p, timestamp: t }),
+            body: JSON.stringify({ video_path: p, timestamp: t, client_updated_at: Date.now() }),
         }).then(() => {
             // Update the progress bar in the video list
             const videoItem = document.querySelector(`[data-path="${p}"]`);
@@ -1350,6 +1453,39 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+
+    function isVideoComplete(time) {
+        const duration = isTranscoding ? totalDuration : videoPlayer.duration;
+        return Number.isFinite(duration) && duration > 0 && time / duration >= completionThreshold;
+    }
+
+    function clearVideoProgress(videoPath) {
+        if (!videoPath) return Promise.resolve();
+        progressClearGeneration++;
+        return authenticatedFetch(`/api/progress/${encodeURIComponent(videoPath)}`, { method: 'DELETE' })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            })
+            .catch(error => console.warn('Could not clear completed video progress:', error));
+    }
+
+    clearProgressBtn.addEventListener('click', () => {
+        clearProgressBtn.disabled = true;
+        progressClearGeneration++;
+        authenticatedFetch('/api/progress', { method: 'DELETE' })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(() => {
+                document.querySelectorAll('.last-played-indicator').forEach(el => el.remove());
+                document.querySelectorAll('.video-item').forEach(el => el.classList.remove('active'));
+                loadVideos();
+                showSuccess('Watch progress cleared.');
+            })
+            .catch(error => showError('Could not clear progress', error.message))
+            .finally(() => { clearProgressBtn.disabled = false; });
+    });
 
     // Directory Browser
     folderBtn.onclick = () => { 
@@ -1506,6 +1642,17 @@ document.addEventListener('DOMContentLoaded', () => {
         timeDisplay.textContent = `${formatTime(newTime)} / ${formatTime(duration)}`;
 
         if (isTranscoding) {
+            const targetTime = newTime - streamOffset;
+            const buffered = videoPlayer.buffered;
+            const isBuffered = targetTime >= 0 && Array.from({ length: buffered.length }, (_, i) => i)
+                .some(i => targetTime >= buffered.start(i) && targetTime <= buffered.end(i));
+
+            if (isBuffered) {
+                videoPlayer.currentTime = targetTime;
+                videoPlayer.play().catch(e => console.log("Seek play suppressed", e));
+                return;
+            }
+
             // For transcoding, we update the stream offset and reload
             // This mirrors the handleSeek logic for consistency
             streamOffset = newTime;

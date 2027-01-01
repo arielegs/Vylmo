@@ -21,7 +21,7 @@ for target in [exe]+list((app/"Contents/Frameworks").glob("*.dylib")):
             raise SystemExit("External dependency: "+name)
 failed=False
 for mode in ("hardware","software"):
-    args=[exe,"--self-test"]+([] if mode=="hardware" else ["--software"])
+    args=[exe,"--self-test","--media",os.path.abspath("Resources/Avondlicht.mp4")]+([] if mode=="hardware" else ["--software"])
     env={**os.environ,"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","DYLD_PRINT_LIBRARIES":"1"}
     try:
         p=subprocess.run(args,env=env,capture_output=True,timeout=30,text=True)

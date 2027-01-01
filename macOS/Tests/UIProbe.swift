@@ -57,6 +57,8 @@ enum UIProbe {
     }
 
     static func run() async {
+        guard let demo = PlayerModel.demo else { exit(1) }
+        if !ProcessInfo.processInfo.arguments.contains("--restart") { _ = PlayerModel.shared.receive(demo) }
         let player = PlayerModel.shared
         defer {
             print(failed ? "RESULT FAIL" : "RESULT PASS")
@@ -194,7 +196,7 @@ enum UIProbe {
         check(player.paused && abs(player.position-before)<0.3 && player.subtitleID == 1,
               "Paused wake preserves position and subtitle")
         player.forceSDR = false
-        player.open(PlayerModel.demo)
+        player.open(demo)
         await wait(1300)
         check(!player.hdr && !surface.wantsEDR && !player.paused && player.position > 0,
               "Switch HDR to SDR demo")

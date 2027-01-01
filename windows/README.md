@@ -26,6 +26,10 @@ For a regular Intel or AMD PC use
 
 Keep the entire output folder together. Use -Arch x64 or -Arch ARM64 to cross-publish from Windows. Only run -Test on a compatible interactive Windows desktop.
 
+## Package restore
+
+The project uses NuGet.org through the local NuGet.Config. If restore fails with NU1100, run `dotnet nuget list source` in this directory. The online build needs access to api.nuget.org. The separate offline kit uses its own local feed. Extract the entire kit before running Build-ARM64.cmd.
+
 ## Playback checks
 
 Verify the demo picture, audio, pause, replay, resize and opening a second video. The status shows libmpv's hwdec-current. D3D11VA means direct hardware decode. D3D11VA (copy) copies decoded frames to system memory. Software is a valid fallback for W1. A VM may expose only virtual graphics. Confirm D3D11VA, 4K and HDR on physical Windows hardware in W2.

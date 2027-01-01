@@ -63,21 +63,39 @@ final class Library: ObservableObject {
         guard let root, scan == nil else { return }
         let types = Self.types
         scan = Task { [weak self] in
-            let (items, warning) = await Task.detached(priority:.utility) { () -> ([URL],String) in
+            let result = await Task.detached(priority:.utility) {
                 Self.index(root,types)
             }.value
             guard let self, !Task.isCancelled else { return }
+            self.scan = nil
+            guard let (items, warning) = result else {
+                self.timer?.invalidate()
+                self.timer = nil
+                self.store.removeObject(forKey:"root")
+                self.root = nil
+                self.indices = [:]
+                self.videos = []
+                self.message = ""
+                return
+            }
             if self.videos != items {
                 self.indices = Dictionary(items.enumerated().map { ($1,$0) }, uniquingKeysWith: { first,_ in first })
                 self.videos = items
             }
             if self.message != warning { self.message = warning }
-            self.scan = nil
         }
     }
 
-    nonisolated private static func index(_ root:URL,_ types:[String]) -> ([URL],String) {
+    nonisolated private static func index(_ root:URL,_ types:[String]) -> ([URL],String)? {
         let fm = FileManager.default
+        // Keep watching disconnected volumes and temporarily inaccessible folders.
+        if !root.path.hasPrefix("/Volumes/") {
+            do {
+                if try fm.attributesOfItem(atPath:root.path)[.type] as? FileAttributeType == .typeRegular { return nil }
+            } catch CocoaError.fileReadNoSuchFile { return nil }
+              catch CocoaError.fileNoSuchFile { return nil }
+              catch { /* The folder may require permission. */ }
+        }
         var failed = false
         guard fm.isReadableFile(atPath:root.path),
               let files = fm.enumerator(at:root,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey],
@@ -97,8 +115,8 @@ final class Library: ObservableObject {
         return (found, failed ? tr("Some folders are unreadable","Map deels onleesbaar") : found.isEmpty ? tr("No media files","Geen mediabestanden") : "")
     }
 
-    func neighbor(_ url: URL, _ step: Int) -> URL? {
-        guard let i = indices[url], videos.indices.contains(i+step) else { return nil }
+    func neighbor(_ url: URL?, _ step: Int) -> URL? {
+        guard let url, let i = indices[url], videos.indices.contains(i+step) else { return nil }
         return videos[i+step]
     }
 
@@ -142,8 +160,32 @@ final class Library: ObservableObject {
 }
 
 struct LibrarySidebar: View {
-    let player: PlayerModel
+    @ObservedObject var player: PlayerModel
     @ObservedObject var library: Library
+
+    private func mediaRow(_ url: URL, title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .lineLimit(1).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } else {
+                        let alert = NSAlert()
+                        alert.messageText = tr("File unavailable", "Bestand niet beschikbaar")
+                        alert.informativeText = url.path
+                        alert.runModal()
+                    }
+                } label: {
+                    Label(tr("Show in Finder", "Toon in Finder"), systemImage: "folder")
+                }
+            }
+            .help(url.path + " · " + Duration.seconds(library.progress(url)).formatted(.time(pattern: .minuteSecond)))
+            .tag(url)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -168,21 +210,21 @@ struct LibrarySidebar: View {
                 List(selection:Binding<URL?>(get:{player.file},set:{ url in
                     if let url, url != player.file { player.open(url) }
                 })) {
-                    Section(library.root?.lastPathComponent ?? tr("Media","Media")) {
+                    Section(library.root?.lastPathComponent ?? (player.file == nil ? "" : "Media")) {
                         if !library.message.isEmpty { Text(library.message).foregroundStyle(.secondary) }
-                        if library.neighbor(player.file,0) == nil {
-                            Label(player.file == PlayerModel.demo ? PlayerModel.title(player.file) : player.file.lastPathComponent,systemImage:"play.circle").tag(player.file)
+                        if let file = player.file, library.neighbor(file,0) == nil {
+                            let title = file == PlayerModel.demo ? PlayerModel.title(file) + " · Demo" : file.lastPathComponent
+                            mediaRow(file, title: title, icon: "play.circle")
                         }
                         ForEach(library.videos,id: \.self) { url in
-                            Label(library.relative(url),systemImage:player.file == url ? "play.circle.fill" : Library.symbol(url))
-                                .lineLimit(1).truncationMode(.middle).tag(url)
-                                .help(url.path + " · " + Duration.seconds(library.progress(url)).formatted(.time(pattern:.minuteSecond)))
+                            mediaRow(url, title: library.relative(url),
+                                     icon: player.file == url ? "play.circle.fill" : Library.symbol(url))
                         }
                     }
                 }
                 .listStyle(.sidebar)
-                .onChange(of:player.file) { _,url in proxy.scrollTo(url,anchor:.center) }
-                .onChange(of:library.videos) { _,_ in proxy.scrollTo(player.file,anchor:.center) }
+                .onChange(of:player.file) { _,url in if let url { proxy.scrollTo(url,anchor:.center) } }
+                .onChange(of:library.videos) { _,_ in if let file = player.file { proxy.scrollTo(file,anchor:.center) } }
             }
         }
     }

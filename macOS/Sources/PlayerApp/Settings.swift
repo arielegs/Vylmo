@@ -54,7 +54,7 @@ struct SettingsView: View {
                 LabeledContent(tr("Back / forward 5 seconds","5 seconden terug / vooruit"),value:"J / L    ← / →")
                 LabeledContent(tr("Mute / subtitles / full screen","Dempen / ondertitels / volledig scherm"),value:"M / C / F")
             }
-            Section("Vylmo 0.5.0 · libmpv") {
+            Section("Vylmo 1.0.0 · libmpv") {
                 Text(tr("Watch history stays on this Mac. Vylmo opens local files only.",
                         "Kijkgeschiedenis blijft op deze Mac. Vylmo opent alleen lokale bestanden."))
                     .font(.callout).foregroundStyle(.secondary)
