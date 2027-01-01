@@ -1,4 +1,4 @@
-Vylmo 0.5.1 for Apple Silicon | macOS 15 or later
+Vylmo 1.0.0 for Apple Silicon | macOS 15 or later
 
 This local build is ad hoc signed. It has no Developer ID signature or
 Apple notarization. It is intended for local testing, not public distribution.

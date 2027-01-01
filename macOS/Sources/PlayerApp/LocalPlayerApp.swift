@@ -176,7 +176,6 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func previous() { player.step(-1) }
     @objc private func next() { player.step(1) }
     @objc private func openVideo() { player.choose() }
-    @objc private func openDemo() { player.open(PlayerModel.demo) }
     @objc private func togglePlayback() { player.toggle() }
 
     private func installMenus() {
@@ -197,7 +196,6 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let file = menu(tr("File","Archief"))
         file.addItem(withTitle:tr("Open File…","Open bestand…"),action:#selector(openVideo),keyEquivalent:"o").target = self
         file.addItem(withTitle:tr("Choose Folder…","Kies map…"),action:#selector(chooseFolder),keyEquivalent:"O").target = self
-        file.addItem(withTitle:tr("Open Demo","Open testvideo"),action:#selector(openDemo),keyEquivalent:"").target = self
         file.addItem(.separator())
         file.addItem(withTitle:tr("Close Window","Sluit venster"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         let edit = menu(tr("Edit","Wijzig"))
@@ -233,20 +231,22 @@ struct PlayerWindow: View {
             LibrarySidebar(player: player, library: library)
             .navigationSplitViewColumnWidth(min: 170, ideal: 220, max: 330)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Divider().padding(.bottom, 4)
-                    Label(player.error == nil ? player.decoderLabel : tr("No decoder","Geen decoder"),
-                          systemImage: "cpu")
-                        .font(.callout.weight(.medium))
-                    if !player.format.isEmpty {
-                        Text(player.format).font(.caption).foregroundStyle(.secondary)
+                if player.file != nil {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Divider().padding(.bottom, 4)
+                        Label(player.error == nil ? player.decoderLabel : tr("No decoder","Geen decoder"),
+                              systemImage: "cpu")
+                            .font(.callout.weight(.medium))
+                        if !player.format.isEmpty {
+                            Text(player.format).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if player.file != nil && !player.audioOnly && !player.outputSummary.isEmpty && player.error == nil {
+                            Text(player.outputSummary).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    if !player.audioOnly && !player.outputSummary.isEmpty && player.error == nil {
-                        Text(player.outputSummary).font(.caption).foregroundStyle(.secondary)
-                    }
+                    .padding([.horizontal, .bottom], 16)
+                    .accessibilityElement(children: .combine)
                 }
-                .padding([.horizontal, .bottom], 16)
-                .accessibilityElement(children: .combine)
             }
         } detail: {
             VStack(spacing: 0) {
@@ -264,25 +264,27 @@ struct PlayerWindow: View {
                             .frame(maxWidth:.infinity,maxHeight:.infinity)
                             .background(.black).allowsHitTesting(false)
                         }
-                        if player.decoder.isEmpty && player.error == nil {
+                        if player.file == nil && player.error == nil {
+                            welcome
+                        } else if player.decoder.isEmpty && player.error == nil {
                             ProgressView(tr("Loading…","Laden…")).padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:10))
                         }
                         if let message = player.error {
                             ContentUnavailableView(tr("Media unavailable","Media niet beschikbaar"), systemImage: "film",
                                                    description: Text(message))
                                 .safeAreaInset(edge:.bottom) {
-                                    Button(tr("Retry","Opnieuw proberen")) { player.open(player.file) }.padding()
+                                    Button(tr("Retry","Opnieuw proberen")) { if let file = player.file { player.open(file) } }.padding()
                                 }
                                 .background(.regularMaterial)
                         }
                     }
-                if !player.fullscreen {
+                if player.file != nil && !player.fullscreen {
                     Divider()
                     transport
                 }
             }
             .overlay {
-                if player.fullscreen {
+                if player.fullscreen && player.file != nil {
                     fullscreenBars
                 }
             }
@@ -295,11 +297,34 @@ struct PlayerWindow: View {
             .toolbar {
                 ToolbarItem(placement: .navigation) { sidebarButton }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if !player.fullscreen { actions }
+                    if !player.fullscreen && player.file != nil { actions }
                 }
             }
         }
         .frame(minWidth: 720, minHeight: 420)
+    }
+
+    private var welcome: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().scaledToFit().frame(width: 112, height: 112)
+                .accessibilityHidden(true)
+            Text("Vylmo").font(.system(size: 28, weight: .bold)).padding(.top, 6)
+            Text(tr("Drop a file or folder here", "Sleep hier een bestand of map naartoe"))
+                .foregroundStyle(.secondary).padding(.top, 6)
+            HStack(spacing: 10) {
+                Button(action: player.choose) {
+                    Label(tr("Open File…", "Open bestand…"), systemImage: "doc")
+                }.buttonStyle(.borderedProminent)
+                Button(action: player.folder) {
+                    Label(tr("Choose Folder…", "Kies map…"), systemImage: "folder")
+                }
+            }
+            .controlSize(.large).padding(.top, 24)
+        }
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -15,6 +15,8 @@ enum LibraryProbe {
     }
 
     static func run() async {
+        guard let demo = PlayerModel.demo else { exit(1) }
+        if !ProcessInfo.processInfo.arguments.contains("--restart") { _ = PlayerModel.shared.receive(demo) }
         let p = PlayerModel.shared, l = p.library
         let root = URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("Series",isDirectory:true)
         let a = root.appendingPathComponent("A/Deel 2.mp4")
@@ -28,7 +30,7 @@ enum LibraryProbe {
         }
         check(await wait { p.position > 0.3 }, "Launch")
         l.select(root.appendingPathComponent("Offline"))
-        check(await wait { l.message == "Folder unavailable" }, "Missing folder")
+        check(await wait { l.root == nil && l.message.isEmpty && l.videos.isEmpty }, "Missing folder")
         l.select(root)
         check(await wait { l.videos == [a,b,c] }, "Recursive natural sorting and duplicate names")
         do {

@@ -13,7 +13,7 @@ sed -i '' '/NSApp.activate(ignoringOtherApps: true)/a\
         Task { @MainActor in await LibraryProbe.run() }
 ' Sources/PlayerApp/LocalPlayerApp.swift
 plutil -replace CFBundleIdentifier -string "com.arielegs.vylmo.test.$(uuidgen)" Resources/Info.plist
-./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
+VYLMO_TEST_DEMO=1 ./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
 for name in "A/Deel 2" "A/Deel 10" "B/Deel 2"; do cp Resources/Avondlicht.mp4 "Series/$name.mp4"; done
 exe="./dist/Vylmo.app/Contents/MacOS/PlayerApp"
 "$exe" | tee "$root/Tests/Results/m3.txt"

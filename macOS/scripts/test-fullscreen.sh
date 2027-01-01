@@ -22,6 +22,6 @@ for name,old,new in [
     p.write_text(code.replace(old,new))
 PY
 plutil -replace CFBundleIdentifier -string "com.arielegs.vylmo.fulltest.$(uuidgen)" Resources/Info.plist
-./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
+VYLMO_TEST_DEMO=1 ./scripts/build.sh > build.log 2>&1 || { grep -A4 'error:' build.log; exit 1; }
 ./dist/Vylmo.app/Contents/MacOS/PlayerApp | tee "$root/Tests/Results/fullscreen.txt"
 grep -q '^PASS' "$root/Tests/Results/fullscreen.txt"

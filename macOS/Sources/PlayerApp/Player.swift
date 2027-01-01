@@ -16,11 +16,12 @@ struct MediaTrack: Identifiable, Equatable {
 @MainActor
 final class PlayerModel: ObservableObject {
     static let shared = PlayerModel()
-    static let demo = Bundle.main.url(forResource: "Avondlicht", withExtension: "mp4")!
-    static func title(_ url: URL) -> String {
-        url == demo ? tr("Evening Light","Avondlicht") : url.deletingPathExtension().lastPathComponent
+    static let demo = Bundle.main.url(forResource: "Avondlicht", withExtension: "mp4")
+    static func title(_ url: URL?) -> String {
+        guard let url else { return "Vylmo" }
+        return url == demo ? tr("Evening Light","Avondlicht") : url.deletingPathExtension().lastPathComponent
     }
-    @Published var file = demo
+    @Published var file: URL?
     @Published var paused = true
     @Published var decoder = ""
     @Published var audioOnly = false
@@ -119,7 +120,7 @@ final class PlayerModel: ObservableObject {
     private var savedAt = 0.0
 
     func checkpoint() {
-        guard test == nil, ready, file != Self.demo, !finished, duration > 0 else { return }
+        guard let file, test == nil, ready, file != Self.demo, !finished, duration > 0 else { return }
         library.save(file,position)
         savedAt = ProcessInfo.processInfo.systemUptime
     }
@@ -162,6 +163,7 @@ final class PlayerModel: ObservableObject {
 
     let test = PlaybackTest.make()
     var decoderLabel: String {
+        if file == nil { return tr("No file open","Geen bestand geopend") }
         if audioOnly { return "Audio" }
         switch decoder {
         case "videotoolbox": return "VideoToolbox"
@@ -182,13 +184,16 @@ final class PlayerModel: ObservableObject {
         test?.mark("mpv")
         watchScreen()
         forceSDR = test?.sdr ?? false
-        if let test { open(test.input ?? file) }
+        if let test {
+            guard let input = test.input ?? Self.demo else { test.fail("Missing test media"); return }
+            open(input)
+        }
         else {
             library.watch()
             if let requestedFile { open(requestedFile); self.requestedFile = nil }
             else if let last = library.recent.first, FileManager.default.isReadableFile(atPath:last) {
                 open(URL(fileURLWithPath:last), pausedAtStart:true)
-            } else { open(file) }
+            }
         }
         test?.mark("open")
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
@@ -264,6 +269,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func toggle() {
+        guard let file else { return }
         if read("eof-reached") == "yes" || error != nil { open(file) }
         else { pause(!paused) }
     }
@@ -286,7 +292,7 @@ final class PlayerModel: ObservableObject {
 
     private func poll() {
         guard let core, check(player_events(core)), error == nil else { return }
-        guard read("path") == file.path else { return }
+        guard let file, read("path") == file.path else { return }
         let current = read("hwdec-current")
         let transfer = read("video-params/gamma")
         if !transfer.isEmpty { test?.mark("transfer"); applyRange(["pq", "hlg"].contains(transfer)) }
@@ -425,7 +431,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func seek(_ seconds: Double) {
-        guard let core else { return }
+        guard file != nil, let core else { return }
         _ = check(player_seek(core,seconds))
     }
 
@@ -462,10 +468,10 @@ final class PlayerModel: ObservableObject {
             guard let self, let core = self.core else { return }
             self.surface?.discardFrames()
             self.refreshScreen()
-            guard self.sleeping else { return }
+            guard self.sleeping, let file = self.file else { return }
             self.sleeping = false
             // Recreate the decoder and output for this file, preserving playback state.
-            _ = self.check(player_resume(core,self.file.path,self.sleepPosition,self.resumePlaying ? 0 : 1,
+            _ = self.check(player_resume(core,file.path,self.sleepPosition,self.resumePlaying ? 0 : 1,
                                          Int32(self.audioID),Int32(self.subtitleID)))
         }
         pendingWake = action

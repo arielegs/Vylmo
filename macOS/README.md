@@ -1,10 +1,10 @@
 # Vylmo · M5 for macOS
 
-Version 0.5.1 (build 10) for Apple Silicon. The local app is ad hoc signed.
+Version 1.0.0 (build 14) for Apple Silicon. The local app is ad hoc signed.
 
 ## Installation and double-click playback
 
-Open `dist/Vylmo-0.5.1-arm64.dmg` and drag Vylmo into Applications. A per-user installation in ~/Applications also works. Use the installed app when choosing a default. In **Vylmo → Settings → Open with Vylmo on double-click**, select MKV, MP4 or another type, then **Set as Default…**. Confirm in macOS. This setting applies to the selected content type, which may have several extensions. To switch back use Finder → Get Info → Open with → Change All.
+Open `dist/Vylmo-1.0.0-arm64.dmg` and drag Vylmo into Applications. A per-user installation in ~/Applications also works. Use the installed app when choosing a default. In **Vylmo → Settings → Open with Vylmo on double-click**, select MKV, MP4 or another type, then **Set as Default…**. Confirm in macOS. This setting applies to the selected content type, which may have several extensions. To switch back use Finder → Get Info → Open with → Change All.
 
 The player declares 40 extensions in Info.plist. Finder, the library and the file picker use these declarations. See [registration results](../docs/verification/formats.txt) and [playback checks](../docs/verification/open-media.txt). Registration alone does not guarantee playback of every codec, encrypted track or DRM-protected file.
 
@@ -24,7 +24,7 @@ Choose a folder (⇧⌘O) or open one media file (⌘O). You can also drop a loc
 
 The sidebar lists media files in natural order from one folder and its subfolders. The library refreshes every five seconds. The menu next to Choose Folder includes the last 20 files and an optional import from Local Video Player. Import reads config.json, progress.json and last_played.json under ~/Library/Application Support/Local-Video-Player and only fills missing positions for a matching folder. Test data was used for the import check.
 
-Vylmo saves local progress every five seconds, on switching files and on normal exit. Completed files restart at the beginning. On launch the last readable selection opens paused, otherwise the bundled Evening Light demo plays. Right-click a sidebar item and choose **Show in Finder** to reveal the actual file, including the demo inside the app bundle. The audio and subtitle menus remember track choices where matching tracks are available.
+Vylmo saves local progress every five seconds, on switching files and on normal exit. Completed files restart at the beginning. On launch the last readable selection opens paused, otherwise Vylmo starts without media. Right-click a sidebar item and choose **Show in Finder** to reveal the actual file. The audio and subtitle menus remember track choices where matching tracks are available.
 
 | Action | Shortcut |
 |---|---|

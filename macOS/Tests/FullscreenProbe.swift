@@ -7,6 +7,8 @@ enum FullscreenProbe {
     static var allocations = 0
 
     static func run() async {
+        guard let demo = PlayerModel.demo else { exit(1) }
+        if !ProcessInfo.processInfo.arguments.contains("--restart") { _ = PlayerModel.shared.receive(demo) }
         let player = PlayerModel.shared
         for _ in 0..<80 where player.position < 0.6 { try? await Task.sleep(for:.milliseconds(100)) }
         guard let view = player.surface, let window = view.window else { exit(1) }
