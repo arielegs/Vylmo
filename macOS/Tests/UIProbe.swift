@@ -72,6 +72,12 @@ enum UIProbe {
             check(false, "Window"); return
         }
         await wait(300)
+        func centered(_ panel: NSWindow) -> Bool {
+            guard let area = panel.screen?.visibleFrame else { return false }
+            print("Panel",panel.frame,area)
+            return abs(panel.frame.midX-area.midX) <= 1 && abs(panel.frame.midY-area.midY) <= 1
+        }
+        check(centered(window),"Main window centered")
         check(window.isVisible && window.isKeyWindow && NSApp.isActive, "Window opens in front without a click")
         check(player.decoder == "videotoolbox" && player.position > 0, "Demo with VideoToolbox")
         await capture(window, "venster.png")
@@ -94,11 +100,11 @@ enum UIProbe {
         check(!player.paused && player.position > at, "Native play button resumes")
         if player.paused { player.pause(false) }
         let initialWidth = surface.bounds.width
-        let selector = #selector(NSSplitViewController.toggleSidebar(_:))
-        NSApp.sendAction(selector, to: nil, from: nil)
+        let selector = #selector(PlayerModel.toggleSidebar)
+        NSApp.sendAction(selector, to: player, from: nil)
         await wait(800)
         check(abs(surface.bounds.width - initialWidth) > 100, "Toggle sidebar")
-        NSApp.sendAction(selector, to: nil, from: nil)
+        NSApp.sendAction(selector, to: player, from: nil)
         await wait(800)
         check(abs(surface.bounds.width - initialWidth) < 3, "Restore sidebar")
         let oldFrame = window.frame
@@ -114,6 +120,13 @@ enum UIProbe {
         await wait(450)
         let settings = NSApp.windows.first { $0.title == "Settings" && $0.isVisible }
         check(settings != nil,"Settings via Command-comma")
+        if let settings {
+            check(centered(settings),"Settings centered")
+            settings.setFrameOrigin(.zero)
+            settings.close()
+            (NSApp.delegate as? LocalPlayerApp)?.showSettings()
+            check(centered(settings),"Settings centered on reopen")
+        }
         Preferences.shared.language = "nl"
         await wait(350)
         check(hasMenu("Archief") && settings?.title == "Instellingen" && UserDefaults.standard.string(forKey:"language") == "nl","Dutch interface and saved preference")
@@ -134,11 +147,18 @@ enum UIProbe {
         await wait(400)
         let pos = player.position
         key(window,"j",38)
+        check((player.skipFeedback ?? 0) < 0,"Backward feedback")
         await wait(550)
         check(player.paused && abs(player.position-max(0,pos-5)) < 0.3,"K and J shortcuts")
         key(window,"l",37)
+        check(player.skipFeedback == 5,"Forward feedback")
         await wait(550)
         check(abs(player.position-max(5,pos)) < 0.35,"L shortcut")
+        await wait(400)
+        check(player.skipFeedback == nil,"Skip feedback fades")
+        Preferences.shared.skipSeconds = 15
+        check(UserDefaults.standard.integer(forKey:"skipSeconds") == 15,"Save skip interval")
+        Preferences.shared.skipSeconds = 5
         key(window,"k",40)
         func testOpen(_ label:String) async {
             NSApp.activate(ignoringOtherApps:true)
@@ -181,7 +201,7 @@ enum UIProbe {
         player.open(next)
         await wait(800)
         player.open(hdr)
-        await wait(1200)
+        await wait(1900)
         check(player.audioID == 2 && player.subtitleID == 1,"Restore track choices")
         await capture(window,"hdr-window.png")
         player.pause(true)
@@ -197,7 +217,7 @@ enum UIProbe {
               "Paused wake preserves position and subtitle")
         player.forceSDR = false
         player.open(demo)
-        await wait(1300)
+        await wait(2100)
         check(!player.hdr && !surface.wantsEDR && !player.paused && player.position > 0,
               "Switch HDR to SDR demo")
         await capture(window,"after-hdr.png")
@@ -210,6 +230,7 @@ enum UIProbe {
         await wait(500)
         check(window.styleMask.contains(.fullScreen),"Full screen")
         let shownFrame = surface.convert(surface.bounds,to:nil)
+        check(shownFrame.minX < 3 && Preferences.shared.hideSidebarInFullscreen,"Hide sidebar by default")
         await capture(window,"fullscreen-shown.png")
         await wait(3400)
         let idleFrame = surface.convert(surface.bounds,to:nil)
@@ -230,6 +251,15 @@ enum UIProbe {
         print("Exit state",player.fullscreen,window.styleMask.contains(.fullScreen),window.toolbar?.isVisible as Any,window.titleVisibility.rawValue)
         await capture(window,"window-restored.png")
         check(!player.fullscreen && !window.styleMask.contains(.fullScreen) && window.toolbar?.isVisible == true,"Exit full screen and restore toolbar")
+        await wait(400)
+        check(surface.convert(surface.bounds,to:nil).minX > 100,"Restore sidebar after full screen")
         await testOpen("Command-O after full screen")
+        Preferences.shared.hideSidebarInFullscreen = false
+        window.toggleFullScreen(nil)
+        for _ in 0..<40 where !player.fullscreen { await wait(100) }
+        await wait(500)
+        check(player.fullscreen && surface.convert(surface.bounds,to:nil).minX > 100,"Keep sidebar when disabled")
+        window.toggleFullScreen(nil)
+        for _ in 0..<40 where player.fullscreen { await wait(100) }
     }
 }

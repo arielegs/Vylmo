@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import Combine
 import MPVBridge
@@ -26,6 +27,30 @@ final class PlayerModel: ObservableObject {
     @Published var decoder = ""
     @Published var audioOnly = false
     @Published var format = ""
+    @Published var sidebarVisibility: NavigationSplitViewVisibility = .all
+    @objc func toggleSidebar() {
+        sidebarVisibility = sidebarVisibility == .detailOnly ? .all : .detailOnly
+    }
+
+    @Published private(set) var skipFeedback: Int?
+    private var hideFeedback: Task<Void, Never>?
+
+    func skip(_ direction: Int) {
+        guard let core, file != nil, duration > 0 else { return }
+        let step = direction * Preferences.shared.skipSeconds
+        let target = min(duration, max(0, position + Double(step)))
+        let delta = Int((target - position).rounded())
+        guard target != position, check(player_seek(core, target)) else { return }
+        position = target
+        hideFeedback?.cancel()
+        skipFeedback = delta == 0 ? direction : delta
+        hideFeedback = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.16)) { self?.skipFeedback = nil }
+        }
+    }
+
     @Published var position = 0.0
     @Published var duration = 0.0
     @Published var error: String?
@@ -254,6 +279,8 @@ final class PlayerModel: ObservableObject {
         format = ""
         speed = 1
         file = url
+        hideFeedback?.cancel()
+        skipFeedback = nil
         position = 0
         duration = 0
         let start = test == nil && library.resume && url != Self.demo ? library.progress(url) : 0

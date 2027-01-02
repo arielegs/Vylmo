@@ -7,7 +7,7 @@ Vylmo is a native media player for local files. Open a movie, pick a folder of e
 | Platform | Status | Interface | Playback |
 | --- | --- | --- | --- |
 | [macOS 15+](macOS/README.md) · Apple Silicon | 1.0.0 · tested locally | SwiftUI and AppKit | libmpv, VideoToolbox and Metal |
-| [Windows 11](windows/README.md) · x64 and ARM64 | W1 prototype · Windows build and playback pending | C# and WinUI 3 | libmpv with D3D11VA requested |
+| [Windows 10 and 11](windows/README.md) · x64 and ARM64 | W1 prototype · Windows build and playback pending | C# and WinUI 3 | libmpv with D3D11VA requested |
 
 ## macOS
 
@@ -35,7 +35,7 @@ See [macOS installation, shortcuts and tests](macOS/README.md) and the [M5 test 
 
 The first Windows prototype has a native title bar, a NavigationView sidebar, a file picker, play and pause controls, and a decoder indicator. It opens one video at a time. The macOS library and history features are still pending on Windows.
 
-On Windows 11 with the .NET 10 SDK and WinUI build tools, run from the repository root in PowerShell.
+On Windows 10 or 11 with the .NET 10 SDK and WinUI build tools, run from the repository root in PowerShell.
 
 ```powershell
 cd windows

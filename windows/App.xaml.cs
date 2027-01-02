@@ -35,7 +35,8 @@ internal sealed partial class PlayerWindow : Window
     public PlayerWindow()
     {
         Title = "Vylmo";
-        SystemBackdrop = new MicaBackdrop();
+        bool mica = Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
+        if (mica) SystemBackdrop = new MicaBackdrop();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Player.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1080,640));
         var nav = new NavigationView {
@@ -44,6 +45,8 @@ internal sealed partial class PlayerWindow : Window
             IsPaneToggleButtonVisible = false, IsSettingsVisible = false, IsPaneOpen = true,
             OpenPaneLength = 220, PaneTitle = "Now playing"
         };
+        if (!mica && Application.Current.Resources.TryGetValue("ApplicationPageBackgroundThemeBrush", out var background))
+            nav.Background = background as Brush;
         nav.MenuItems.Add(current);
         nav.SelectedItem = current;
         var grid = new Grid();

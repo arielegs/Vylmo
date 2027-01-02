@@ -1,10 +1,14 @@
 # Vylmo for Windows · W1
 
-Native C# and WinUI 3, Windows 11 x64 or ARM64. This first build plays one local video at a time in a native window with Mica, a NavigationView sidebar and standard buttons. The bundled 12-second demo starts automatically and contains a quiet test tone. Use **Open file…** to replace it with an MP4, MKV, MOV, WebM, AVI or M4V.
+Native C# and WinUI 3, Windows 10 (build 17763+) and Windows 11, x64 or ARM64. This first build plays one local video at a time in a native window with Mica where supported, a NavigationView sidebar and standard buttons. The bundled 12-second demo starts automatically and contains a quiet test tone. Use **Open file…** to replace it with an MP4, MKV, MOV, WebM, AVI or M4V.
+
+## Compatibility
+
+The minimum target is Windows 10 version 1809. The project still compiles against the newer 22621 SDK. Windows 10 uses the standard WinUI theme background. Verify playback on each target system before release.
 
 ## Build and test
 
-On Windows 11 install the .NET 10 SDK and the Windows SDK 10.0.22621 or newer with the WinUI desktop build tools. Open PowerShell in this windows directory.
+On Windows 10 or 11 install the .NET 10 SDK and the Windows SDK 10.0.22621 or newer with the WinUI desktop build tools. Open PowerShell in this windows directory.
 
 ```powershell
 .\scripts\build.cmd
