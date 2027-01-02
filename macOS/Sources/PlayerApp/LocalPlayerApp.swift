@@ -27,8 +27,8 @@ final class PlaybackWindow: NSWindow {
             case "m": if !event.isARepeat { player.muted.toggle() }
             case "c": if !event.isARepeat { player.captions() }
             case "f": if !event.isARepeat { toggleFullScreen(nil) }
-            case "j", "\u{f702}": player.seek(max(0,player.position-5))
-            case "l", "\u{f703}": player.seek(min(player.duration,player.position+5))
+            case "j", "\u{f702}": player.skip(-1)
+            case "l", "\u{f703}": player.skip(1)
             default: return false
             }
             return true
@@ -74,7 +74,7 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         main.toolbarStyle = .unified
         main.setContentSize(NSSize(width: 1080,height: 600))
         main.contentMinSize = NSSize(width: 720,height: 420)
-        main.center()
+        center(main, on: NSScreen.main)
         titleBinding = player.$file.sink { [weak main] url in
             main?.title = PlayerModel.title(url)
         }
@@ -83,7 +83,17 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         player.test?.mark("activated")
     }
 
+    private func center(_ panel: NSWindow, on screen: NSScreen?) {
+        guard let area = screen?.visibleFrame else { return }
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.setFrameOrigin(NSPoint(x: (area.midX - panel.frame.width / 2).rounded(),
+                                     y: (area.midY - panel.frame.height / 2).rounded()))
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let window, !window.isVisible || window.isMiniaturized, !player.fullscreen {
+            center(window, on: window.screen ?? NSScreen.main)
+        }
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
         return true
@@ -128,9 +138,22 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func windowWillEnterFullScreen(_ notification: Notification) { player.beginTransition() }
+    private var previousSidebar: NavigationSplitViewVisibility?
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        player.beginTransition()
+        if Preferences.shared.hideSidebarInFullscreen {
+            previousSidebar = player.sidebarVisibility
+            player.sidebarVisibility = .detailOnly
+        }
+    }
+    private func restoreSidebar() {
+        guard let previousSidebar else { return }
+        player.sidebarVisibility = previousSidebar
+        self.previousSidebar = nil
+    }
     func windowWillExitFullScreen(_ notification: Notification) { player.beginTransition() }
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        restoreSidebar()
         window.styleMask.remove(.fullScreen)
         if let frame = windowedFrame { window.setFrame(frame,display:true) }
         player.endTransition()
@@ -145,6 +168,7 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let window { player.setFullscreen(true,window:window) }
     }
     func windowDidExitFullScreen(_ notification:Notification) {
+        restoreSidebar()
         if let window { player.setFullscreen(false,window:window) }
     }
 
@@ -162,14 +186,18 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showSettings() {
         if settings == nil {
             let view = SettingsView(library:player.library)
-            let panel = NSWindow(contentViewController:NSHostingController(rootView:view))
+            let host = NSHostingController(rootView:view)
+            let panel = NSWindow(contentViewController:host)
             panel.styleMask = [.titled,.closable]
+            panel.setContentSize(host.view.fittingSize)
             panel.title = tr("Settings","Instellingen")
             panel.isReleasedWhenClosed = false
-            panel.center()
+            panel.collectionBehavior = [.fullScreenAuxiliary]
             settings = panel
         }
-        settings?.makeKeyAndOrderFront(nil)
+        guard let settings else { return }
+        settings.makeKeyAndOrderFront(nil)
+        center(settings, on: window?.screen ?? NSScreen.main)
     }
 
     @objc private func chooseFolder() { player.folder() }
@@ -209,8 +237,9 @@ final class LocalPlayerApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         play.addItem(withTitle:tr("Previous File","Vorig bestand"),action:#selector(previous),keyEquivalent:"[").target = self
         play.addItem(withTitle:tr("Next File","Volgend bestand"),action:#selector(next),keyEquivalent:"]").target = self
         let view = menu(tr("View","Weergave"))
-        view.addItem(withTitle:tr("Toggle Sidebar","Toon of verberg navigatiekolom"),action:#selector(NSSplitViewController.toggleSidebar(_:)),keyEquivalent:"s")
-            .keyEquivalentModifierMask = [.control,.command]
+        let sidebar = view.addItem(withTitle:tr("Toggle Sidebar","Toon of verberg navigatiekolom"),action:#selector(PlayerModel.toggleSidebar),keyEquivalent:"s")
+        sidebar.target = player
+        sidebar.keyEquivalentModifierMask = [.control,.command]
         view.addItem(withTitle:tr("Full Screen","Volledig scherm"),action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
             .keyEquivalentModifierMask = [.control,.command]
         let windows = menu(tr("Window","Venster"))
@@ -227,7 +256,7 @@ struct PlayerWindow: View {
     private var name: String { PlayerModel.title(player.file) }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $player.sidebarVisibility) {
             LibrarySidebar(player: player, library: library)
             .navigationSplitViewColumnWidth(min: 170, ideal: 220, max: 330)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -268,6 +297,21 @@ struct PlayerWindow: View {
                             welcome
                         } else if player.decoder.isEmpty && player.error == nil {
                             ProgressView(tr("Loading…","Laden…")).padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:10))
+                        }
+                        if let delta = player.skipFeedback {
+                            VStack(spacing: 4) {
+                                Image(systemName: delta > 0 ? "goforward" : "gobackward")
+                                    .font(.title2).accessibilityHidden(true)
+                                Text("\(delta > 0 ? "+" : "−")\(abs(delta)) s")
+                                    .font(.headline.monospacedDigit())
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: 82, height: 76)
+                            .background(.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 18))
+                            .padding(.horizontal, 48)
+                            .frame(maxWidth: .infinity, alignment: delta > 0 ? .trailing : .leading)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
                         }
                         if let message = player.error {
                             ContentUnavailableView(tr("Media unavailable","Media niet beschikbaar"), systemImage: "film",
@@ -353,7 +397,7 @@ struct PlayerWindow: View {
 
     private var sidebarButton: some View {
         Button {
-            NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+            player.toggleSidebar()
         } label: {
             Label(tr("Sidebar","Navigatiekolom"), systemImage: "sidebar.left")
         }.help(tr("Toggle Sidebar","Toon of verberg navigatiekolom"))

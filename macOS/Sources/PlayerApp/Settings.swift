@@ -8,6 +8,13 @@ func tr(_ english: String, _ dutch: String) -> String {
 @MainActor
 final class Preferences: ObservableObject {
     static let shared = Preferences()
+    static let intervals = [5, 10, 15, 30]
+    @Published var skipSeconds = Preferences.intervals.first { $0 == UserDefaults.standard.integer(forKey:"skipSeconds") } ?? 5 {
+        didSet { UserDefaults.standard.set(skipSeconds, forKey:"skipSeconds") }
+    }
+    @Published var hideSidebarInFullscreen = UserDefaults.standard.object(forKey:"hideSidebarInFullscreen") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hideSidebarInFullscreen, forKey:"hideSidebarInFullscreen") }
+    }
     @Published var language = UserDefaults.standard.string(forKey:"language") ?? "en" {
         didSet {
             UserDefaults.standard.set(language,forKey:"language")
@@ -40,6 +47,12 @@ struct SettingsView: View {
                 }.pickerStyle(.segmented)
                 Toggle(tr("Resume playback","Positie hervatten"),isOn:$library.resume)
                 Toggle(tr("Autoplay next file","Automatisch doorspelen"),isOn:$library.autoplay)
+                Picker(tr("Skip interval","Spoelinterval"), selection:$preferences.skipSeconds) {
+                    ForEach(Preferences.intervals, id: \.self) { seconds in
+                        Text("\(seconds) s").tag(seconds)
+                    }
+                }.pickerStyle(.segmented)
+                Toggle(tr("Hide sidebar in full screen","Verberg zijbalk bij volledig scherm"), isOn:$preferences.hideSidebarInFullscreen)
             }
             Section(tr("Open with Vylmo on double-click","Open met Vylmo bij dubbelklikken")) {
                 HStack {
@@ -51,7 +64,7 @@ struct SettingsView: View {
             }
             Section(tr("Keyboard shortcuts","Sneltoetsen")) {
                 LabeledContent(tr("Play or pause","Afspelen of pauzeren"),value:tr("Space / K","Spatie / K"))
-                LabeledContent(tr("Back / forward 5 seconds","5 seconden terug / vooruit"),value:"J / L    ← / →")
+                LabeledContent(tr("Back / forward","Terug / vooruit"),value:"J / L    ← / →")
                 LabeledContent(tr("Mute / subtitles / full screen","Dempen / ondertitels / volledig scherm"),value:"M / C / F")
             }
             Section("Vylmo 1.0.0 · libmpv") {
@@ -59,7 +72,7 @@ struct SettingsView: View {
                         "Kijkgeschiedenis blijft op deze Mac. Vylmo opent alleen lokale bestanden."))
                     .font(.callout).foregroundStyle(.secondary)
             }
-        }.formStyle(.grouped).frame(width:460,height:530)
+        }.formStyle(.grouped).frame(width:460,height:600)
     }
 }
 
